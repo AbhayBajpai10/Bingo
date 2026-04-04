@@ -23,11 +23,11 @@ function App() {
   const [score, setScore] = useState(0);
   const [opponentScore, setOpponentScore] = useState(0);
   const [gameTimer, setGameTimer] = useState(0);
-  const [timerInterval, setTimerIntervalId] = useState(null);
   const [playerStats, setPlayerStats] = useState({ wins: 0, losses: 0 });
   const [soundEnabled, setSoundEnabled] = useState(true);
   
-  // Audio refs
+  // Use refs for timer and audio to avoid closure issues
+  const timerIntervalRef = useRef(null);
   const turnSoundRef = useRef(null);
   const completeSoundRef = useRef(null);
   const inviteSoundRef = useRef(null);
@@ -39,11 +39,11 @@ function App() {
     const newSocket = io(`${serverUrl}`);
     setSocket(newSocket);
 
-    // Load and initialize audio
-    turnSoundRef.current = new Audio('./../sounds/turn.mp3');
-    completeSoundRef.current = new Audio('./../sounds/complete.mp3');
-    inviteSoundRef.current = new Audio('./../sounds/invite.mp3');
-    winSoundRef.current = new Audio('./../sounds/win.mp3');
+    // Load and initialize audio with correct paths for deployment
+    turnSoundRef.current = new Audio('/sounds/turn.mp3');
+    completeSoundRef.current = new Audio('/sounds/complete.mp3');
+    inviteSoundRef.current = new Audio('/sounds/invite.mp3');
+    winSoundRef.current = new Audio('/sounds/win.mp3');
 
     newSocket.on('loggedIn', (data) => {
       toast.success('Logged in successfully!');
@@ -54,7 +54,7 @@ function App() {
     });
 
     newSocket.on('gameInvite', (data) => {
-      if (soundEnabled) inviteSoundRef.current.play();
+      if (soundEnabled) inviteSoundRef.current.play().catch(err => console.log('Audio play failed:', err));
       toast.success(`${data.from} invited you to play!`);
     });
 
@@ -67,12 +67,18 @@ function App() {
       setGameStarted(true);
       setScore(data.score);
       setOpponentScore(data.opponentScore);
+      setGameTimer(0);
+      
+      // Clear any existing interval before starting a new one
+      if (timerIntervalRef.current) {
+        clearInterval(timerIntervalRef.current);
+      }
       
       // Start game timer
       const interval = setInterval(() => {
         setGameTimer(prev => prev + 1);
       }, 1000);
-      setTimerIntervalId(interval);
+      timerIntervalRef.current = interval;
     });
 
     newSocket.on('updateMatrix', (data) => {
@@ -85,17 +91,21 @@ function App() {
       // Play sounds
       if (soundEnabled) {
         if (data.lineCompleted) {
-          completeSoundRef.current.play();
+          completeSoundRef.current.play().catch(err => console.log('Audio play failed:', err));
         } else {
-          turnSoundRef.current.play();
+          turnSoundRef.current.play().catch(err => console.log('Audio play failed:', err));
         }
       }
     });
 
     newSocket.on('gameOver', (data) => {
-      clearInterval(timerInterval);
+      // Clear the timer interval
+      if (timerIntervalRef.current) {
+        clearInterval(timerIntervalRef.current);
+        timerIntervalRef.current = null;
+      }
       setMessage(`${data.message} Game completed in ${formatTime(data.gameDuration)} with ${data.moveCount} moves.`);
-      if (soundEnabled) winSoundRef.current.play();
+      if (soundEnabled) winSoundRef.current.play().catch(err => console.log('Audio play failed:', err));
       toast.success('Game over!');
       setShowReset(true);
       setPlayerStats(data.playerStats);
@@ -104,12 +114,16 @@ function App() {
     newSocket.on('turnChange', (playerId) => {
       setCurrentPlayer(playerId);
       setMessage(`It's ${playerId}'s turn!`);
-      if (soundEnabled) turnSoundRef.current.play();
+      if (soundEnabled) turnSoundRef.current.play().catch(err => console.log('Audio play failed:', err));
     });
 
     newSocket.on('opponentLeft', (data) => {
-      clearInterval(timerInterval);
-      if (soundEnabled) winSoundRef.current.play();
+      // Clear the timer interval
+      if (timerIntervalRef.current) {
+        clearInterval(timerIntervalRef.current);
+        timerIntervalRef.current = null;
+      }
+      if (soundEnabled) winSoundRef.current.play().catch(err => console.log('Audio play failed:', err));
       toast.success(data.message);
       
       setMessage(`${data.message}`);
@@ -122,7 +136,11 @@ function App() {
 
     return () => {
       newSocket.disconnect();
-      clearInterval(timerInterval);
+      // Clear timer on cleanup
+      if (timerIntervalRef.current) {
+        clearInterval(timerIntervalRef.current);
+        timerIntervalRef.current = null;
+      }
     };
   }, []);
 
@@ -167,6 +185,12 @@ function App() {
       socket.emit('exitGame', { gameId });
     }
     
+    // Clear the timer interval
+    if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = null;
+    }
+    
     setMatrix([[], []]);
     setShowReset(false);
     setMessage('');
@@ -175,7 +199,6 @@ function App() {
     setScore(0);
     setOpponentScore(0);
     setGameTimer(0);
-    clearInterval(timerInterval);
   };
 
   const handleExit = () => {
