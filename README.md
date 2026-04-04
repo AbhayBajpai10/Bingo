@@ -27,11 +27,5 @@ Welcome to the **Ultimate Bingo Game**, a real-time, interactive grid game where
 -   **Backend:**  Node.js, Express, Socket.IO
 -   **Styling:**  Tailwind
     
-##  Contributing
 
-Feel free to contribute by opening issues or submitting pull requests. Your feedback and improvements are welcome! 
-
-## 📜 License
-
-This project is licensed under the **MIT License**. 
 
